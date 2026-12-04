@@ -1,10 +1,10 @@
 """Exercise the strike ladder: warn, warn, 3d, warn, 6d, warn, 12d. Run: python3 test_strikes.py"""
-import os, tempfile, sqlite3
+import os
 from datetime import datetime, timedelta
-os.environ["TALKNOW_DB"] = tempfile.mktemp(suffix=".db"); os.environ.pop("OPENAI_API_KEY", None)
+import testsupport as T; T.fresh()
 import app as A
 
-conn = sqlite3.connect(os.environ["TALKNOW_DB"]); conn.row_factory = sqlite3.Row
+conn = A.connect()
 conn.execute("INSERT INTO users(handle,created) VALUES('tester','now')"); conn.commit()
 uid = conn.execute("SELECT id FROM users WHERE handle='tester'").fetchone()[0]
 expected = [("warn1",0),("warn2",0),("ban",3),("warn1",0),("ban",6),("warn1",0),("ban",12),("warn1",0),("ban",24)]
@@ -21,7 +21,7 @@ for i, (act, days) in enumerate(expected, 1):
         now += timedelta(days=days, minutes=1)  # ban expires
 assert A.moderate("you are an idiot")[0] and not A.moderate("I'm having a hard day")[0]
 # HTTP smoke test: post flow, blocked post, heavy crisis footer
-c = A.app.test_client()
+c = T.new_client(A, 'alice')
 assert b"988" in c.get("/lane/heavy/soul").data and b"988" not in c.get("/lane/light/body").data
 r = c.post("/lane/mid/spirit/new", data={"title": "Hello", "body": "Looking for guidance"}); assert r.status_code == 302
 r = c.post("/lane/mid/spirit/new", data={"title": "you idiot", "body": ""}); assert b"Warning" in r.data

@@ -1,8 +1,8 @@
 """Local Insider tests: area entry/normalize, quick picks, posting, search, sort, moderation, replies/rating/ranking."""
-import os, tempfile, re
-os.environ["TALKNOW_DB"] = tempfile.mktemp(suffix=".db"); os.environ.pop("OPENAI_API_KEY", None)
+import os, re
+import testsupport as T; T.fresh()
 import app as A
-c = A.app.test_client()
+c = T.new_client(A, 'alice')
 assert A.norm_area("  laFAYette   ") == "Lafayette" and A.norm_area("new   iberia") == "New Iberia"
 r = c.get("/local?area=  laFAYette  "); assert r.status_code == 302 and r.headers["Location"].endswith("/local/Lafayette")
 assert c.get("/local/lafayette").status_code == 302
@@ -22,7 +22,7 @@ r = c.post(f"/post/{pid}", data={"body": "shut up loser"}, follow_redirects=True
 r = c.post("/local/Lafayette/new", data={"title": "stupid town", "body": ""}); assert b"suspended for 3 days" in r.data
 r = c.post("/local/Lafayette/new", data={"title": "Nice park?", "body": ""}); assert b"suspended" in r.data
 # replies, rating, rank in Local Insider (second anon user)
-c2 = A.app.test_client()
+c2 = T.new_client(A, 'bob')
 c2.post(f"/post/{pid}", data={"body": "Try the shop on Pinhook"})
 h = c2.get(f"/post/{pid}").data; assert b"Try the shop on Pinhook" in h and b"rank" in h and b"Local Insider" in h
 rid = int(re.search(rb"/rate/(\d+)", c.get(f"/post/{pid}").data).group(1))

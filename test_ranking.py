@@ -1,13 +1,14 @@
 """Ranking tests: early-stars-only answer sinks below engaged answer over time; refresh dedupe."""
-import os, tempfile, sqlite3
+import os
 from datetime import datetime, timedelta
-os.environ["TALKNOW_DB"] = tempfile.mktemp(suffix=".db"); os.environ.pop("OPENAI_API_KEY", None)
+import testsupport as T; T.fresh()
 import app as A
-c = sqlite3.connect(os.environ["TALKNOW_DB"]); c.row_factory = sqlite3.Row
+c = A.connect()
 t0 = datetime(2026, 10, 13, 8, 0); iso = lambda t: t.isoformat(timespec="seconds")
 for h in "author a b u1 u2 u3 u4".split(): c.execute("INSERT INTO users(handle,created) VALUES(?,?)", (h, iso(t0)))
+c.commit()
 U = {r["handle"]: r["id"] for r in c.execute("SELECT id,handle FROM users")}
-c.execute("INSERT INTO posts(user_id,severity,category,title,body,created) VALUES(?,?,?,?,?,?)", (U["author"],"mid","soul","Q","?",iso(t0)))
+c.execute("INSERT INTO posts(user_id,severity,category,title,body,created) VALUES(?,?,?,?,?,?)", (U["author"],"mid","soul","Q","?",iso(t0))); c.commit()
 pid = c.execute("SELECT max(id) FROM posts").fetchone()[0]
 def reply(u, t, parent=None):
     c.execute("INSERT INTO replies(post_id,parent_id,user_id,body,created) VALUES(?,?,?,?,?)", (pid,parent,U[u],"x",iso(t))); c.commit()
@@ -36,7 +37,7 @@ for m in range(0, 25, 5): A.record_view(c, U["u3"], pid, "v9", late + timedelta(
 assert c.execute("SELECT COUNT(*) FROM events").fetchone()[0] == before, "refresh should not log events"
 assert A.record_view(c, U["u3"], pid, "v10", late + timedelta(minutes=26)) == 2  # new browser session counts
 # HTTP: rating route + sorting renders
-cl = A.app.test_client(); cl.get("/post/%d" % pid); cl.get("/post/%d" % pid)
+cl = T.new_client(A, "rater"); cl.get("/post/%d" % pid); cl.get("/post/%d" % pid)
 assert cl.post(f"/rate/{deep}", data={"stars": "4"}).status_code == 302
 assert b"rank" in cl.get(f"/post/{pid}").data and b"988" not in cl.get(f"/post/{pid}").data
 print("ALL RANKING TESTS PASSED")
